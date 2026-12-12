@@ -7,7 +7,8 @@ from sqlalchemy import (
     DateTime,
     Text,
     func,
-    Boolean
+    Boolean,
+    JSON
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -91,3 +92,7 @@ class Document(Base):
         nullable=True
     )
 
+    extracted_data: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True
+    )

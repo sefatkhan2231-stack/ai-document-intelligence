@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     ALLOWED_ORIGINS: str = "http://localhost:5173"
 
+    EXTRACTION_PROVIDER: str = "rules"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore"
