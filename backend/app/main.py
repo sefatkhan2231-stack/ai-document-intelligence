@@ -1,0 +1,60 @@
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.database.session import Base, engine
+
+# Import models before create_all
+from app.models import Document
+
+from app.api.routes.documents import router as document_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    description=(
+        "AI-powered document extraction, "
+        "validation and search platform."
+    ),
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in settings.ALLOWED_ORIGINS.split(",")
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
+app.include_router(document_router)
+
+
+@app.get("/")
+def root():
+    return {
+        "message": "AI Document Intelligence API",
+        "status": "running",
+        "version": "1.0.0"
+    }
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "healthy"
+    }
