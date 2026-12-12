@@ -6,7 +6,8 @@ from sqlalchemy import (
     Integer,
     DateTime,
     Text,
-    func
+    func,
+    Boolean
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -68,3 +69,25 @@ class Document(Base):
         DateTime(timezone=True),
         server_default=func.now()
     )
+
+
+    extracted_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    page_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0
+    )
+
+    extraction_method: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True
+    )
+
+    extracted_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+

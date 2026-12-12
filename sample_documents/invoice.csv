@@ -1,0 +1,4 @@
+vendor,invoice_number,invoice_date,due_date,bill_to,currency,description,quantity,unit_price,amount,subtotal,tax,total
+Karnaphuli Network Services,INV-1005,2026-11-28,2026-12-28,Example Foods,BDT,Router,2,4200,8400,14400,720,15120
+Karnaphuli Network Services,INV-1005,2026-11-28,2026-12-28,Example Foods,BDT,Cat6 Cable (m),100,35,3500,14400,720,15120
+Karnaphuli Network Services,INV-1005,2026-11-28,2026-12-28,Example Foods,BDT,Installation,1,2500,2500,14400,720,15120

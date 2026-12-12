@@ -11,6 +11,7 @@ from app.database.session import Base, engine
 from app.models import Document
 
 from app.api.routes.documents import router as document_router
+from app.api.routes.extraction import router as extraction_router
 
 
 @asynccontextmanager
@@ -42,6 +43,7 @@ app.add_middleware(
 )
 
 app.include_router(document_router)
+app.include_router(extraction_router)
 
 
 @app.get("/")

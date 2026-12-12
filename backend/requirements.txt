@@ -30,3 +30,5 @@ sentence-transformers
 
 pytest
 pytest-asyncio
+
+psycopg[binary]
