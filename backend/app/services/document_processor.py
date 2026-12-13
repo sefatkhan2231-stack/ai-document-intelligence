@@ -5,7 +5,7 @@ import uuid
 
 from pathlib import Path, PureWindowsPath
 
-import fitz
+import pymupdf
 import pandas as pd
 import xlrd
 
@@ -154,7 +154,7 @@ def validate_file_integrity(
             raise ValueError("Invalid PDF signature")
 
         try:
-            with fitz.open(file_path) as pdf:
+            with pymupdf.open(file_path) as pdf:
 
                 if pdf.is_encrypted:
                     raise ValueError(

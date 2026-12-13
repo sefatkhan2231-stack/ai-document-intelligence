@@ -10,6 +10,8 @@ from app.schemas.invoice import InvoiceExtraction
 from app.services.invoice_extractor import (
     extract_invoice
 )
+from app.services.financial_validator import validate_invoice_financials
+from app.services.duplicate_detector import detect_duplicate_invoice
 
 router = APIRouter(
     prefix="/api/v1/invoices",
@@ -17,12 +19,12 @@ router = APIRouter(
 )
 
 
+
 @router.post("/{document_id}/extract")
 async def extract_invoice_endpoint(
     document_id: str,
     db: Session = Depends(get_db)
 ):
-
     document = db.query(Document).filter(
         Document.id == document_id
     ).first()
@@ -40,23 +42,45 @@ async def extract_invoice_endpoint(
         )
 
     try:
-
+        # Step 1: Extract invoice information
         invoice = await extract_invoice(
             document.extracted_text
         )
 
-        # Convert Decimal and other values
-        # into JSON-compatible representations.
         structured_data = invoice.model_dump(
             mode="json"
         )
 
+        # Step 2: Financial validation
+        validation_result = validate_invoice_financials(
+            invoice
+        )
+
+        # Step 3: Duplicate detection
+        duplicate_result = detect_duplicate_invoice(
+            db=db,
+            invoice=invoice,
+            current_document_id=document.id
+        )
+
+        # Step 4: Combine review decisions
+        requires_review = (
+            invoice.requires_review
+            or validation_result["requires_review"]
+            or duplicate_result["requires_review"]
+        )
+
+        # Step 5: Store all results together
+        structured_data["validation"] = validation_result
+        structured_data["duplicate_detection"] = duplicate_result
+
         document.extracted_data = structured_data
 
-        if invoice.requires_review:
-            document.status = "review_required"
-        else:
-            document.status = "invoice_extracted"
+        document.status = (
+            "review_required"
+            if requires_review
+            else "invoice_extracted"
+        )
 
         db.commit()
         db.refresh(document)
@@ -65,11 +89,16 @@ async def extract_invoice_endpoint(
             "success": True,
             "document_id": document.id,
             "status": document.status,
-            "invoice": structured_data
+            "invoice": {
+                key: value
+                for key, value in structured_data.items()
+                if key not in ("validation", "duplicate_detection")
+            },
+            "validation": validation_result,
+            "duplicate_detection": duplicate_result
         }
 
     except Exception as exc:
-
         db.rollback()
 
         raise HTTPException(
@@ -78,15 +107,17 @@ async def extract_invoice_endpoint(
         )
 
 
+
 @router.get("/{document_id}/result")
-def get_invoice_result(
+async def get_invoice_result(
     document_id: str,
     db: Session = Depends(get_db)
 ):
-
-    document = db.query(Document).filter(
-        Document.id == document_id
-    ).first()
+    document = (
+        db.query(Document)
+        .filter(Document.id == document_id)
+        .first()
+    )
 
     if not document:
         raise HTTPException(
@@ -100,9 +131,19 @@ def get_invoice_result(
             detail="Invoice extraction result not found"
         )
 
+    stored_data = document.extracted_data
+
+    invoice_data = {
+        key: value
+        for key, value in stored_data.items()
+        if key not in ("validation", "duplicate_detection")
+    }
+
     return {
         "document_id": document.id,
         "filename": document.original_filename,
         "status": document.status,
-        "invoice": document.extracted_data
+        "invoice": invoice_data,
+        "validation": stored_data.get("validation"),
+        "duplicate_detection": stored_data.get("duplicate_detection")
     }

@@ -27,18 +27,18 @@ NUMBER_PATTERN = r"(?<![\d.,])-?\d+(?:,\d+)*(?:\.\d+)?(?![\d])"
 AMOUNT_LABELS = {
     "subtotal": r"\bsub[ \t-]?total\b",
     "tax": r"\b(?:vat|tax|gst)\b(?:[ \t]*amount)?(?:[ \t]*\(?[\d.]+[ \t]*%\)?)?",
-    "total": r"(?:\bgrand[ \t]*total\b|\btotal[ \t]*due\b|\bamount[ \t]*due\b|\btotal[ \t]*amount\b|^[ \t,]*total\b)",
+    "total": r"(?:\bgrand[ \t]*total\b|\btotal[ \t]*due\b|\bamount[ \t]*due\b|\btotal[ \t]*amount\b|^[ \t,|]*(?:invoice[ \t]*)?total\b)",
 }
 
 
 def find_labelled_amount(field: str, value, text: str) -> str | None:
     pattern = (
         AMOUNT_LABELS[field]
-        + r"[\s:,\-]*(?:BDT|USD|EUR|INR|৳|\$)?[ \t]*(\d+(?:,\d+)*(?:\.\d+)?)"
+        + r"[\s:,|\-]*(?:BDT|USD|EUR|INR|৳|\$)?[ \t]*(\d+(?:,\d+)*(?:\.\d+)?)"
     )
     for match in re.finditer(pattern, text, re.IGNORECASE | re.MULTILINE):
         if to_decimal(match.group(1)) == value:
-            return match.group(0).strip(" \t\r\n,")
+            return match.group(0).strip(" \t\r\n,|")
     return None
 
 
@@ -102,6 +102,29 @@ def quote_supports(field: str, value, quote: str) -> bool:
     return re.search(rf"(?<!\w){needle}(?!\w)", quote) is not None
 
 
+def repair_quote(field: str, value, quote: str, text: str) -> str:
+    """
+    Undo literal "\\n" sequences. If the model skipped lines, keep the line
+    holding the value, but only when every quoted line is really in the text.
+    """
+    quote = (
+        quote.replace("\\r", "\r").replace("\\n", "\n").replace("\\t", "\t")
+    )
+    document = normalize_for_matching(text)
+
+    if normalize_for_matching(quote) in document:
+        return quote
+
+    parts = [normalize_for_matching(p) for p in quote.splitlines() if p.strip()]
+
+    if parts and all(part in document for part in parts):
+        for part in parts:
+            if quote_supports(field, value, part):
+                return part
+
+    return quote
+
+
 def verify_invoice_evidence(
     invoice: InvoiceExtraction,
     original_text: str
@@ -121,14 +144,23 @@ def verify_invoice_evidence(
         lines = original_text.splitlines()
         found = None
 
+        if evidence and evidence.source_text:
+            evidence.source_text = repair_quote(
+                field, value, evidence.source_text, original_text
+            )
+
         if field in AMOUNT_FIELDS:
             found = (
                 find_labelled_amount(field, value, original_text)
                 or find_column_amount(field, value, original_text)
             )
-            if found and evidence:
+            # Never overwrite a quote that is not in the document:
+            # leave it in place so the check below rejects it
+            if found and evidence and (
+                not evidence.source_text
+                or normalize_for_matching(evidence.source_text) in document
+            ):
                 evidence.source_text = found
-                evidence.confidence = 0.9
 
         elif evidence and evidence.source_text:
             # Widen a partial quote to the full line or CSV row
@@ -156,8 +188,17 @@ def verify_invoice_evidence(
                 reason = f"Unverified source evidence for {field}"
             elif evidence.value is not None and not values_agree(field, value, evidence.value):
                 reason = f"Evidence value disagrees with {field}"
-            elif not found and not quote_supports(field, value, quote):
+            elif field in AMOUNT_FIELDS and not found:
+                reason = f"Could not verify {field} against its label or column"
+            elif field not in AMOUNT_FIELDS and not quote_supports(field, value, quote):
                 reason = f"Source evidence does not contain {field}"
+
+        # The model's own confidence is only an estimate
+        if not reason and evidence:
+            evidence.confidence = (
+                0.95 if field in AMOUNT_FIELDS
+                else min(evidence.confidence, 0.9)
+            )
 
         if reason:
             setattr(invoice, field, None)

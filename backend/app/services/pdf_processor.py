@@ -1,5 +1,5 @@
 
-import fitz
+import pymupdf
 
 from PIL import Image
 
@@ -22,7 +22,7 @@ def extract_pdf_text(file_path: str) -> dict:
     ocr_pages = 0
     failed_pages = 0
 
-    with fitz.open(file_path) as pdf:
+    with pymupdf.open(file_path) as pdf:
 
         total_pages = pdf.page_count
 
@@ -36,8 +36,8 @@ def extract_pdf_text(file_path: str) -> dict:
                 if len(text) < 30:
 
                     pixmap = page.get_pixmap(
-                        matrix=fitz.Matrix(2, 2),
-                        colorspace=fitz.csRGB,
+                        matrix=pymupdf.Matrix(2, 2),
+                        colorspace=pymupdf.csRGB,
                         alpha=False
                     )
 

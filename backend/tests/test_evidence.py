@@ -71,3 +71,47 @@ def test_csv_amounts_are_checked_against_their_column():
 
     assert run("15120") == Decimal("15120")
     assert run("14400") is None
+
+def test_amount_without_a_matching_label_is_rejected():
+    text = "Previous Invoice Total: 8505\nCurrent balance 9200"
+    invoice = InvoiceExtraction(
+        total=Decimal("8505"),
+        field_evidence={
+            "total": FieldEvidence(value="8505", confidence=1, source_text=text)
+        },
+    )
+
+    assert verify_invoice_evidence(invoice, text).total is None
+
+
+def test_quote_with_literal_newlines_and_skipped_line():
+    text = "INVOICE\n\nVendor: Meghna\nInvoice Number: INV-1002"
+
+    def run(quote):
+        invoice = InvoiceExtraction(
+            invoice_number="INV-1002",
+            field_evidence={
+                "invoice_number": FieldEvidence(value="INV-1002", source_text=quote)
+            },
+        )
+        return verify_invoice_evidence(invoice, text).invoice_number
+
+    assert run("INVOICE\\n\\nInvoice Number: INV-1002") == "INV-1002"
+    assert run("RECEIPT\\n\\nInvoice Number: INV-1002") is None
+
+
+def test_pipe_separated_spreadsheet_amounts():
+    text = " | | Subtotal | 4200.0\n | | Tax (5%) | 210.0\n | | Total | 4410.0"
+    values = {"subtotal": "4200.0", "tax": "210.0", "total": "4410.0"}
+    invoice = InvoiceExtraction(
+        **{k: Decimal(v) for k, v in values.items()},
+        field_evidence={
+            k: FieldEvidence(value=v, source_text=line)
+            for (k, v), line in zip(values.items(), text.splitlines())
+        },
+    )
+
+    result = verify_invoice_evidence(invoice, text)
+
+    assert (result.subtotal, result.tax, result.total) == (4200, 210, 4410)
+    assert result.review_reasons == []
