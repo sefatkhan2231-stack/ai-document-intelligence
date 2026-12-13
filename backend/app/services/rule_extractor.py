@@ -1,4 +1,3 @@
-
 import re
 
 from decimal import Decimal, InvalidOperation
@@ -58,22 +57,37 @@ def find_field(
 def get_evidence(
     text: str,
     value: str | None,
-    page_number: int | None = None
+    page_number: int | None = None,
+    search_value: str | None = None
 ):
     if not value:
         return FieldEvidence()
 
-    position = text.lower().find(value.lower())
+    needle = search_value or value
+    # Whole-token match, so "15" is not found inside "2015"
+    match = re.search(
+        rf"(?<![\w.,]){re.escape(needle)}(?![\w]|[.,]\d)",
+        text,
+        re.IGNORECASE
+    )
+    position = match.start() if match else -1
+
+    # Currency symbols can sit directly against digits
+    if position == -1 and needle in "৳$€£":
+        position = text.find(needle)
 
     if position == -1:
         return FieldEvidence(
             value=value,
-            confidence=0.45,
+            confidence=0.0,
             page_number=page_number
         )
 
     start = max(0, position - 60)
-    end = min(len(text), position + len(value) + 60)
+    end = min(
+        len(text),
+        position + len(needle) + 60
+    )
 
     return FieldEvidence(
         value=value,
@@ -175,6 +189,19 @@ def extract_invoice_rules(text: str):
         extraction_method="rules"
     )
 
+    symbols = {"BDT": "৳", "USD": "$", "EUR": "€", "GBP": "£"}
+    currency_raw = currency
+
+    if currency and currency.lower() not in text.lower():
+        currency_raw = symbols.get(currency)
+
+    raw_evidence_values = {
+        "currency": currency_raw,
+        "subtotal": subtotal_raw,
+        "tax": tax_raw,
+        "total": total_raw,
+    }
+
     for field in [
         "invoice_number",
         "invoice_date",
@@ -185,12 +212,12 @@ def extract_invoice_rules(text: str):
         "total",
         "currency"
     ]:
-
         value = getattr(invoice, field)
 
         invoice.field_evidence[field] = get_evidence(
             text,
-            str(value) if value is not None else None
+            str(value) if value is not None else None,
+            search_value=raw_evidence_values.get(field)
         )
 
     missing_fields = [
