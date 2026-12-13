@@ -11,11 +11,16 @@ from fastapi import (
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.models.document import Document
+from app.models.document import Document, DocumentStatus
+
 from app.services.document_processor import (
     save_upload_file,
     validate_file_integrity
 )
+
+from app.core.queue import document_queue
+from app.workers.document_worker import process_document
+
 
 router = APIRouter(
     prefix="/api/v1/documents",
@@ -34,42 +39,54 @@ async def upload_documents(
     for file in files:
 
         saved = None
+        document = None
+        document_persisted = False
 
         try:
+            # 1. Save uploaded file
             saved = await save_upload_file(file)
 
+            # 2. Validate file integrity
             validate_file_integrity(
                 saved["file_path"],
                 saved["extension"]
             )
 
+            # 3. Create database record
             document = Document(
-                original_filename=saved[
-                    "original_filename"
-                ],
-                stored_filename=saved[
-                    "stored_filename"
-                ],
+                original_filename=saved["original_filename"],
+                stored_filename=saved["stored_filename"],
                 file_extension=saved["extension"],
                 content_type=saved["content_type"],
                 file_size=saved["file_size"],
                 sha256=saved["sha256"],
-                status="uploaded"
+                status=DocumentStatus.UPLOADED
             )
 
             db.add(document)
             db.commit()
             db.refresh(document)
 
+            document_persisted = True
+
+            # 4. Mark document as queued
+            document.status = DocumentStatus.QUEUED
+            db.commit()
+            db.refresh(document)
+
+            # 5. Submit background job to RQ
+            document_queue.enqueue(
+                process_document,
+                document.id
+            )
+
             results.append({
                 "success": True,
                 "filename": document.original_filename,
                 "document": {
                     "id": document.id,
-                    "original_filename":
-                        document.original_filename,
-                    "file_extension":
-                        document.file_extension,
+                    "original_filename": document.original_filename,
+                    "file_extension": document.file_extension,
                     "file_size": document.file_size,
                     "status": document.status,
                     "created_at": document.created_at,
@@ -82,18 +99,52 @@ async def upload_documents(
 
             db.rollback()
 
-            if saved:
-                path = Path(saved["file_path"])
+            if document_persisted and document:
 
-                if path.exists():
-                    path.unlink()
+                # The document exists in the database.
+                # Keep its uploaded file if queue submission fails.
+                persisted_document = (
+                    db.query(Document)
+                    .filter(Document.id == document.id)
+                    .first()
+                )
 
-            results.append({
-                "success": False,
-                "filename": file.filename,
-                "document": None,
-                "error": str(exc)
-            })
+                if persisted_document:
+                    persisted_document.status = DocumentStatus.FAILED
+                    persisted_document.error_message = str(exc)
+                    db.commit()
+                    db.refresh(persisted_document)
+
+                    results.append({
+                        "success": False,
+                        "filename": persisted_document.original_filename,
+                        "document": {
+                            "id": persisted_document.id,
+                            "original_filename": persisted_document.original_filename,
+                            "file_extension": persisted_document.file_extension,
+                            "file_size": persisted_document.file_size,
+                            "status": persisted_document.status,
+                            "created_at": persisted_document.created_at,
+                            "error_message": persisted_document.error_message
+                        },
+                        "error": str(exc)
+                    })
+
+            else:
+                # No database record was successfully created.
+                # Remove the uploaded file.
+                if saved:
+                    path = Path(saved["file_path"])
+
+                    if path.exists():
+                        path.unlink()
+
+                results.append({
+                    "success": False,
+                    "filename": file.filename,
+                    "document": None,
+                    "error": str(exc)
+                })
 
         finally:
             await file.close()

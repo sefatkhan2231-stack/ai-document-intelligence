@@ -15,6 +15,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.session import Base
 
 
+
+class DocumentStatus:
+    UPLOADED = "uploaded"
+    QUEUED = "queued"
+    PROCESSING = "processing"
+    TEXT_EXTRACTED = "text_extracted"
+    PROCESSED = "processed"
+    INVOICE_EXTRACTED = "invoice_extracted"
+    REVIEW_REQUIRED = "review_required"
+    FAILED = "failed"
+
+
 class Document(Base):
     __tablename__ = "documents"
 
@@ -57,12 +69,23 @@ class Document(Base):
 
     status: Mapped[str] = mapped_column(
         String(30),
-        default="uploaded",
+        default=DocumentStatus.UPLOADED,
         index=True
     )
 
     error_message: Mapped[str | None] = mapped_column(
         Text,
+        nullable=True
+    )
+
+    processing_token: Mapped[str | None] = mapped_column(
+        String(36),
+        nullable=True,
+        index=True
+    )
+
+    processing_started_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True),
         nullable=True
     )
 
