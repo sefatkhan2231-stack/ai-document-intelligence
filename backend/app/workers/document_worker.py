@@ -529,7 +529,8 @@ def process_document(document_id: str) -> dict:
         duplicate_result = detect_duplicate_invoice(
             db=db,
             invoice=invoice,
-            current_document_id=document.id
+            current_document_id=document.id,
+            owner_id=document.owner_id
         )
 
         update_processing_progress(

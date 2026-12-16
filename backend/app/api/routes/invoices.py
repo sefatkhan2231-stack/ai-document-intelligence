@@ -1,7 +1,7 @@
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_visitor, get_owned_document
 from app.database.session import get_db
 from app.models.document import Document
 
@@ -30,17 +30,10 @@ class CrossDocumentComparisonRequest(BaseModel):
 @router.post("/{document_id}/extract")
 async def extract_invoice_endpoint(
     document_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
-    document = db.query(Document).filter(
-        Document.id == document_id
-    ).first()
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found"
-        )
+    document = get_owned_document(db, document_id, visitor_id)
 
     if not document.extracted_text:
         raise HTTPException(
@@ -67,7 +60,8 @@ async def extract_invoice_endpoint(
         duplicate_result = detect_duplicate_invoice(
             db=db,
             invoice=invoice,
-            current_document_id=document.id
+            current_document_id=document.id,
+            owner_id=visitor_id,
         )
 
         # Step 4: Combine review decisions
@@ -118,19 +112,10 @@ async def extract_invoice_endpoint(
 @router.get("/{document_id}/result")
 async def get_invoice_result(
     document_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
-    document = (
-        db.query(Document)
-        .filter(Document.id == document_id)
-        .first()
-    )
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found"
-        )
+    document = get_owned_document(db, document_id, visitor_id)
 
     if not document.extracted_data:
         raise HTTPException(
@@ -160,19 +145,10 @@ async def get_invoice_result(
 async def correct_invoice(
     document_id: str,
     correction: InvoiceCorrection,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
-    document = (
-        db.query(Document)
-        .filter(Document.id == document_id)
-        .first()
-    )
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found"
-        )
+    document = get_owned_document(db, document_id, visitor_id)
 
     if not document.extracted_data:
         raise HTTPException(
@@ -236,7 +212,8 @@ async def correct_invoice(
         duplicate_result = detect_duplicate_invoice(
             db=db,
             invoice=invoice,
-            current_document_id=document.id
+            current_document_id=document.id,
+            owner_id=visitor_id,
         )
         # Recalculate review reasons instead of carrying stale ones forward.
         original_review_reasons = stored_data.get(
@@ -326,25 +303,15 @@ async def correct_invoice(
 @router.post("/compare")
 async def compare_documents(
     request: CrossDocumentComparisonRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
-    document_a = (
-        db.query(Document)
-        .filter(Document.id == request.document_id_a)
-        .first()
+    document_a = get_owned_document(
+        db, request.document_id_a, visitor_id
     )
-
-    document_b = (
-        db.query(Document)
-        .filter(Document.id == request.document_id_b)
-        .first()
+    document_b = get_owned_document(
+        db, request.document_id_b, visitor_id
     )
-
-    if not document_a or not document_b:
-        raise HTTPException(
-            status_code=404,
-            detail="One or both documents were not found."
-        )
 
     if document_a.id == document_b.id:
         raise HTTPException(

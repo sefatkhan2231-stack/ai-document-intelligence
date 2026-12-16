@@ -2,10 +2,17 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
+from app.database.session import Base
+from app.models.document import Document
 from app.schemas.invoice import InvoiceExtraction
 from app.services.duplicate_detector import detect_duplicate_invoice
 
+
+OWNER_ID = "11111111-1111-4111-8111-111111111111"
+OTHER_OWNER_ID = "22222222-2222-4222-8222-222222222222"
 
 STORED = {
     "supplier_name": "Halda Stationery",
@@ -29,7 +36,9 @@ def fake_db(*records):
 
 def detect(db, **changes):
     invoice = InvoiceExtraction(**{**STORED, **changes})
-    return detect_duplicate_invoice(db, invoice, "current-id")
+    return detect_duplicate_invoice(
+        db, invoice, "current-id", owner_id=OWNER_ID
+    )
 
 
 def test_exact_duplicate():
@@ -70,3 +79,30 @@ def test_missing_information(field):
     assert result["classification"] == "insufficient_information"
     assert result["requires_review"]
     db.query.assert_not_called()
+
+
+def test_only_the_owners_invoices_are_compared():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(bind=engine)
+
+    with Session(engine) as db:
+        db.add(Document(
+            owner_id=OTHER_OWNER_ID,
+            original_filename="other.pdf",
+            stored_filename="other.pdf",
+            file_extension=".pdf",
+            file_size=100,
+            sha256="a" * 64,
+            extracted_data=STORED,
+        ))
+        db.commit()
+
+        assert detect(db)["classification"] == "no_duplicate"
+
+        # The same invoice is found once it belongs to this visitor.
+        db.query(Document).update({Document.owner_id: OWNER_ID})
+        db.commit()
+
+        assert detect(db)["classification"] == "exact_business_duplicate"
+
+    engine.dispose()

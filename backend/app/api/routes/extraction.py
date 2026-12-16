@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -6,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.security import get_current_visitor, get_owned_document
 from app.database.session import get_db
 from app.models.document import Document
 
@@ -22,18 +22,11 @@ router = APIRouter(
 @router.post("/{document_id}/process")
 def process_document(
     document_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
 
-    document = db.query(Document).filter(
-        Document.id == document_id
-    ).first()
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found"
-        )
+    document = get_owned_document(db, document_id, visitor_id)
 
     if document.status == "processing":
         raise HTTPException(
@@ -117,18 +110,11 @@ def process_document(
 @router.get("/{document_id}/text")
 def get_extracted_text(
     document_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
 
-    document = db.query(Document).filter(
-        Document.id == document_id
-    ).first()
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found"
-        )
+    document = get_owned_document(db, document_id, visitor_id)
 
     if document.status != "processed":
         raise HTTPException(

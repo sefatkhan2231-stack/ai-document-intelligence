@@ -1,4 +1,3 @@
-
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -20,7 +19,9 @@ def semantic_search(
     db: Session,
     query: str,
     limit: int = 10,
-    min_similarity: float = 0.30
+    min_similarity: float = 0.30,
+    *,
+    owner_id: str
 ) -> list[dict]:
 
     if not query or not query.strip():
@@ -51,6 +52,8 @@ def semantic_search(
                 order_by=(distance, DocumentChunk.chunk_index)
             ).label("position")
         )
+        .join(Document, Document.id == DocumentChunk.document_id)
+        .filter(Document.owner_id == owner_id)
         .filter(DocumentChunk.embedding.isnot(None))
         .subquery()
     )

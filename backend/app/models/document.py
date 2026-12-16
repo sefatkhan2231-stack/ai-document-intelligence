@@ -130,3 +130,9 @@ class Document(Base):
         JSON,
         nullable=True
     )
+
+    owner_id: Mapped[str | None] = mapped_column(
+        String(36),
+        nullable=True,
+        index=True
+    )

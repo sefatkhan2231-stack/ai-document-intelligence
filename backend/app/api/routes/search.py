@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import Date, Numeric, case, cast, or_
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_visitor
 from app.database.session import get_db
 from app.models.document import Document
 from app.schemas.search import SearchResponse
@@ -28,7 +29,8 @@ def search_documents(
     end_date: date | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
     q = q.strip()
 
@@ -58,6 +60,7 @@ def search_documents(
     pattern = f"%{q}%"
 
     query = db.query(Document).filter(
+        Document.owner_id == visitor_id,
         or_(
             Document.original_filename.ilike(pattern),
             Document.extracted_text.ilike(pattern)
@@ -138,7 +141,8 @@ def search_documents(
 def search_documents_semantically(
     q: str = Query(..., min_length=2, max_length=200),
     limit: int = Query(10, ge=1, le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
     q = q.strip()
 
@@ -152,7 +156,8 @@ def search_documents_semantically(
         results = semantic_search(
             db=db,
             query=q,
-            limit=limit
+            limit=limit,
+            owner_id=visitor_id
         )
 
     except ValueError as exc:

@@ -95,6 +95,7 @@ def test_process_document_stops_if_already_claimed(monkeypatch):
     db = MagicMock()
 
     document = SimpleNamespace(
+        owner_id="11111111-1111-4111-8111-111111111111",
         id="document-123",
         status=DocumentStatus.PROCESSING
     )
@@ -123,6 +124,7 @@ def test_process_document_success(monkeypatch, tmp_path):
     db = MagicMock()
 
     document = SimpleNamespace(
+        owner_id="11111111-1111-4111-8111-111111111111",
         id="document-123",
         status=DocumentStatus.PROCESSING,
         stored_filename="invoice.pdf",
@@ -238,6 +240,7 @@ def test_process_document_preserves_text_when_invoice_extraction_fails(
     db = MagicMock()
 
     document = SimpleNamespace(
+        owner_id="11111111-1111-4111-8111-111111111111",
         id="document-456",
         status=DocumentStatus.PROCESSING,
         stored_filename="invoice.pdf",
@@ -316,6 +319,7 @@ def test_retry_reuses_existing_extracted_text(monkeypatch, tmp_path):
     saved_text = "Invoice INV-1003. Total: 3500 BDT"
 
     document = SimpleNamespace(
+        owner_id="11111111-1111-4111-8111-111111111111",
         id="document-789",
         status=DocumentStatus.TEXT_EXTRACTED,
         stored_filename="invoice.pdf",

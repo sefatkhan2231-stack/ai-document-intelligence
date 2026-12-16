@@ -16,6 +16,8 @@ class Settings(BaseSettings):
 
     EXTRACTION_PROVIDER: str = "rules"
 
+    JWT_SECRET_KEY: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore"

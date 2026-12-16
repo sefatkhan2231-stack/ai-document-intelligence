@@ -13,6 +13,10 @@ from app.models.document_chunk import DocumentChunk
 from app.services import semantic_search as search_service
 
 
+OWNER_ID = "11111111-1111-4111-8111-111111111111"
+OTHER_OWNER_ID = "22222222-2222-4222-8222-222222222222"
+
+
 def vector(similarity: float) -> list[float]:
     """A unit vector whose cosine similarity to the query equals `similarity`."""
     return [similarity, math.sqrt(1 - similarity ** 2)] + [0.0] * 382
@@ -27,9 +31,15 @@ def fixed_query_embedding(monkeypatch):
     )
 
 
-def add_document(db, name: str, similarities: list[float]) -> str:
+def add_document(
+    db,
+    name: str,
+    similarities: list[float],
+    owner_id: str = OWNER_ID
+) -> str:
     document = Document(
         id=str(uuid.uuid4()),
+        owner_id=owner_id,
         original_filename=name,
         stored_filename=name,
         file_extension=".pdf",
@@ -63,6 +73,7 @@ def documents(postgres_db):
 def search(db, documents, **options):
     """Run the search and keep only this test's documents."""
     options.setdefault("limit", 100)
+    options.setdefault("owner_id", OWNER_ID)
     results = search_service.semantic_search(db, "office supplies", **options)
     return [r for r in results if r["document_id"] in documents.values()]
 
@@ -89,11 +100,25 @@ def test_results_below_the_threshold_are_excluded(postgres_db, documents):
 
 def test_limit_counts_documents_not_chunks(postgres_db, documents):
     results = search_service.semantic_search(
-        postgres_db, "office supplies", limit=2, min_similarity=0.0
+        postgres_db, "office supplies",
+        limit=2, min_similarity=0.0, owner_id=OWNER_ID
     )
 
     assert len(results) == 2
     assert len({r["document_id"] for r in results}) == 2
+
+def test_other_visitors_chunks_are_never_returned(postgres_db, documents):
+    other_id = add_document(
+        postgres_db, "private.pdf", [0.99], owner_id=OTHER_OWNER_ID
+    )
+
+    results = search_service.semantic_search(
+        postgres_db, "office supplies",
+        limit=100, min_similarity=0.0, owner_id=OWNER_ID
+    )
+
+    assert other_id not in {r["document_id"] for r in results}
+
 
 def test_postgres_fixture_uses_test_database(postgres_db):
     from sqlalchemy import text

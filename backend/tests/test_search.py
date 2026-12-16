@@ -66,7 +66,7 @@ def test_semantic_search_returns_results(client, monkeypatch):
         }
     ]
 
-    semantic_mock = lambda db, query, limit: expected_results
+    semantic_mock = lambda db, query, limit, owner_id: expected_results
 
     monkeypatch.setattr(
         search_routes,
@@ -89,7 +89,7 @@ def test_semantic_search_returns_results(client, monkeypatch):
 
 
 def test_semantic_search_passes_limit_to_service(client, monkeypatch):
-    semantic_mock = lambda db, query, limit: []
+    semantic_mock = lambda db, query, limit, owner_id: []
 
     monkeypatch.setattr(
         search_routes,
@@ -134,7 +134,7 @@ def test_semantic_search_handles_empty_results(client, monkeypatch):
     monkeypatch.setattr(
         search_routes,
         "semantic_search",
-        lambda db, query, limit: []
+        lambda db, query, limit, owner_id: []
     )
 
     response = client.get(
@@ -151,7 +151,7 @@ def test_semantic_search_handles_service_validation_error(
     client,
     monkeypatch
 ):
-    def raise_validation_error(db, query, limit):
+    def raise_validation_error(db, query, limit, owner_id):
         raise ValueError("Search query cannot be empty")
 
     monkeypatch.setattr(

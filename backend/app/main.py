@@ -15,6 +15,8 @@ from app.api.routes.extraction import router as extraction_router
 from app.api.routes.invoices import router as invoice_router
 from app.api.routes.search import router as search_router
 
+from app.api.routes.session import router as session_router
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -48,6 +50,7 @@ app.include_router(document_router)
 app.include_router(extraction_router)
 app.include_router(invoice_router)
 app.include_router(search_router)
+app.include_router(session_router)
 
 
 @app.get("/")

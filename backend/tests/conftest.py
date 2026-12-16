@@ -1,4 +1,3 @@
-
 import os
 
 import pytest
@@ -12,6 +11,26 @@ from app.database.session import Base
 # Import both models so SQLAlchemy registers their tables.
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
+
+from app.core.security import get_current_visitor
+
+
+TEST_VISITOR_ID = "11111111-1111-4111-8111-111111111111"
+
+
+@pytest.fixture(autouse=True)
+def test_visitor(monkeypatch):
+    """Run every test as the same fixed visitor."""
+
+    from app.main import app
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_visitor,
+        lambda: TEST_VISITOR_ID
+    )
+
+    return TEST_VISITOR_ID
 
 
 @pytest.fixture(scope="session")

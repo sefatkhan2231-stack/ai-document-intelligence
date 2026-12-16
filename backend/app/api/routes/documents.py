@@ -10,6 +10,8 @@ from fastapi import (
 
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_visitor, get_owned_document
+
 from app.database.session import get_db
 from app.models.document import Document, DocumentStatus
 
@@ -39,7 +41,8 @@ router = APIRouter(
 @router.post("/upload", response_model=UploadResponse)
 async def upload_documents(
     files: list[UploadFile] = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
 
     results = []
@@ -62,6 +65,7 @@ async def upload_documents(
 
             # 3. Create database record
             document = Document(
+                owner_id=visitor_id,
                 original_filename=saved["original_filename"],
                 stored_filename=saved["stored_filename"],
                 file_extension=saved["extension"],
@@ -177,11 +181,13 @@ async def upload_documents(
 
 @router.get("/", response_model=list[DocumentResponse])
 def list_documents(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor),
 ):
 
     return (
         db.query(Document)
+        .filter(Document.owner_id == visitor_id)
         .order_by(Document.created_at.desc())
         .limit(100)
         .all()
@@ -190,12 +196,16 @@ def list_documents(
 @router.post("/{document_id}/reprocess")
 def reprocess_document(
     document_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
     # 1. Lock the document row to prevent concurrent retries.
     document = (
         db.query(Document)
-        .filter(Document.id == document_id)
+        .filter(
+            Document.id == document_id,
+            Document.owner_id == visitor_id,
+        )
         .with_for_update()
         .first()
     )
@@ -267,23 +277,14 @@ def reprocess_document(
 
 @router.get(
     "/{document_id}/history",
-    response_model=list[ProcessingAttemptResponse],
+    response_model=list[ProcessingAttemptResponse]
 )
 def get_processing_history(
     document_id: str,
     db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor),
 ):
-    document = (
-        db.query(Document)
-        .filter(Document.id == document_id)
-        .first()
-    )
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found",
-        )
+    get_owned_document(db, document_id, visitor_id)
 
     return (
         db.query(ProcessingAttempt)
@@ -297,19 +298,8 @@ def get_processing_history(
 @router.get("/{document_id}", response_model=DocumentResponse)
 def get_document(
     document_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    visitor_id: str = Depends(get_current_visitor)
 ):
 
-    document = db.query(Document).filter(
-        Document.id == document_id
-    ).first()
-
-    if not document:
-        from fastapi import HTTPException
-
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found"
-        )
-
-    return document
+    return get_owned_document(db, document_id, visitor_id)

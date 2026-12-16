@@ -1,4 +1,3 @@
-
 import uuid
 
 import pytest
@@ -27,6 +26,7 @@ def fixed_query_embedding(monkeypatch):
 def document(postgres_db):
     doc = Document(
         id=str(uuid.uuid4()),
+        owner_id="11111111-1111-4111-8111-111111111111",
         original_filename="vector-test.pdf",
         stored_filename="vector-test.pdf",
         file_extension=".pdf",
@@ -204,7 +204,8 @@ def test_stored_chunks_are_searchable(
         postgres_db,
         "office stationery purchase",
         limit=10,
-        min_similarity=0.30
+        min_similarity=0.30,
+        owner_id=document.owner_id
     )
 
     matching_results = [

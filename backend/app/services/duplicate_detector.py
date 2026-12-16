@@ -1,4 +1,3 @@
-
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -30,7 +29,8 @@ def to_decimal(value) -> Decimal | None:
 def detect_duplicate_invoice(
     db: Session,
     invoice: InvoiceExtraction,
-    current_document_id: str
+    current_document_id: str,
+    owner_id: str
 ) -> dict:
     """
     Find previously extracted invoices with the same
@@ -58,6 +58,7 @@ def detect_duplicate_invoice(
     candidates = (
         db.query(Document)
         .filter(
+            Document.owner_id == owner_id,
             Document.id != current_document_id,
             Document.extracted_data.isnot(None),
             Document.extracted_data["invoice_number"].as_string()

@@ -43,6 +43,11 @@ def test_semantic_search_rejects_invalid_threshold(threshold):
     db = MagicMock()
 
     with pytest.raises(ValueError):
-        semantic_search(db=db, query="office supplies", min_similarity=threshold)
+        semantic_search(
+            db=db,
+            query="office supplies",
+            min_similarity=threshold,
+            owner_id="test-owner"
+        )
 
     db.query.assert_not_called()

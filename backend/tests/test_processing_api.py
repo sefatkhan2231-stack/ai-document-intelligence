@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -53,8 +52,9 @@ def client(test_db):
 
 
 @pytest.fixture
-def document(test_db):
+def document(test_db, test_visitor):
     doc = Document(
+        owner_id=test_visitor,
         original_filename="invoice.pdf",
         stored_filename="stored_invoice.pdf",
         file_extension=".pdf",
@@ -273,3 +273,75 @@ def test_invoice_extraction_failure_returns_500(
 
     assert response.status_code == 500
     assert "Invoice extraction failed" in response.json()["detail"]
+
+
+# -------------------------
+# Visitor isolation
+# -------------------------
+
+OTHER_VISITOR_ID = "22222222-2222-4222-8222-222222222222"
+
+
+@pytest.fixture
+def other_document(test_db, document):
+    document.owner_id = OTHER_VISITOR_ID
+    test_db.commit()
+
+    return document
+
+
+@pytest.mark.parametrize(
+    "method, url, body",
+    [
+        ("GET", "/api/v1/documents/{id}", None),
+        ("GET", "/api/v1/documents/{id}/history", None),
+        ("POST", "/api/v1/documents/{id}/reprocess", None),
+        ("POST", "/api/v1/extraction/{id}/process", None),
+        ("GET", "/api/v1/extraction/{id}/text", None),
+        ("POST", "/api/v1/invoices/{id}/extract", None),
+        ("GET", "/api/v1/invoices/{id}/result", None),
+        ("PATCH", "/api/v1/invoices/{id}/corrections", {}),
+    ]
+)
+def test_other_visitors_document_is_hidden(
+    client,
+    other_document,
+    method,
+    url,
+    body
+):
+    response = client.request(
+        method,
+        url.format(id=other_document.id),
+        json=body
+    )
+
+    assert response.status_code == 404
+
+
+def test_compare_rejects_other_visitors_document(
+    client,
+    other_document
+):
+    response = client.post(
+        "/api/v1/invoices/compare",
+        json={
+            "document_id_a": other_document.id,
+            "document_id_b": other_document.id
+        }
+    )
+
+    assert response.status_code == 404
+
+
+def test_list_and_search_exclude_other_visitors_documents(
+    client,
+    other_document
+):
+    listed = client.get("/api/v1/documents/")
+    found = client.get("/api/v1/search/", params={"q": "invoice"})
+
+    assert listed.status_code == 200
+    assert listed.json() == []
+    assert found.status_code == 200
+    assert found.json()["total"] == 0
