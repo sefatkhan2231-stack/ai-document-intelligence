@@ -50,15 +50,9 @@ def fake_save_result(document):
 
 
 def fake_save_failure(document):
-    """Stand-in for save_failure when the session is a MagicMock."""
     def save(db, document_id, processing_token, error_message):
-        document.status = (
-            DocumentStatus.TEXT_EXTRACTED
-            if document.extracted_text
-            else DocumentStatus.FAILED
-        )
+        document.status = DocumentStatus.FAILED
         document.error_message = error_message
-        return True
 
     return save
 
@@ -214,6 +208,12 @@ def test_process_document_success(monkeypatch, tmp_path):
         lambda: db
     )
 
+    monkeypatch.setattr(
+        document_worker,
+        "store_document_chunks",
+        lambda db, document_id, text: 2
+    )
+
     result = document_worker.process_document("document-123")
 
     assert result["success"] is True
@@ -303,7 +303,7 @@ def test_process_document_preserves_text_when_invoice_extraction_fails(
         "Invoice INV-1002. Total: 2500 BDT"
     )
 
-    assert document.status == DocumentStatus.TEXT_EXTRACTED
+    assert document.status == DocumentStatus.FAILED
 
     assert document.error_message == "Invoice extraction failed"
 

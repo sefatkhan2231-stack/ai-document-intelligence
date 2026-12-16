@@ -1,11 +1,11 @@
-
 from pathlib import Path
 
 from fastapi import (
     APIRouter,
     UploadFile,
     File,
-    Depends
+    Depends,
+    HTTPException
 )
 
 from sqlalchemy.orm import Session
@@ -21,6 +21,14 @@ from app.services.document_processor import (
 from app.core.queue import document_queue
 from app.workers.document_worker import process_document
 
+from app.schemas.dcument import (
+    DocumentResponse,
+    UploadResponse
+)
+
+from app.models.processing_attempt import ProcessingAttempt
+from app.schemas.processing_attempt import ProcessingAttemptResponse
+
 
 router = APIRouter(
     prefix="/api/v1/documents",
@@ -28,7 +36,7 @@ router = APIRouter(
 )
 
 
-@router.post("/upload")
+@router.post("/upload", response_model=UploadResponse)
 async def upload_documents(
     files: list[UploadFile] = File(...),
     db: Session = Depends(get_db)
@@ -60,7 +68,9 @@ async def upload_documents(
                 content_type=saved["content_type"],
                 file_size=saved["file_size"],
                 sha256=saved["sha256"],
-                status=DocumentStatus.UPLOADED
+                status=DocumentStatus.UPLOADED,
+                processing_progress=0,
+                processing_step="Queued for processing"
             )
 
             db.add(document)
@@ -90,7 +100,9 @@ async def upload_documents(
                     "file_size": document.file_size,
                     "status": document.status,
                     "created_at": document.created_at,
-                    "error_message": None
+                    "error_message": None,
+                    "processing_progress": document.processing_progress,
+                    "processing_step": document.processing_step,
                 },
                 "error": None
             })
@@ -125,7 +137,9 @@ async def upload_documents(
                             "file_size": persisted_document.file_size,
                             "status": persisted_document.status,
                             "created_at": persisted_document.created_at,
-                            "error_message": persisted_document.error_message
+                            "error_message": persisted_document.error_message,
+                            "processing_progress": persisted_document.processing_progress,
+                            "processing_step": persisted_document.processing_step,
                         },
                         "error": str(exc)
                     })
@@ -161,7 +175,7 @@ async def upload_documents(
     }
 
 
-@router.get("/")
+@router.get("/", response_model=list[DocumentResponse])
 def list_documents(
     db: Session = Depends(get_db)
 ):
@@ -173,8 +187,114 @@ def list_documents(
         .all()
     )
 
+@router.post("/{document_id}/reprocess")
+def reprocess_document(
+    document_id: str,
+    db: Session = Depends(get_db)
+):
+    # 1. Lock the document row to prevent concurrent retries.
+    document = (
+        db.query(Document)
+        .filter(Document.id == document_id)
+        .with_for_update()
+        .first()
+    )
 
-@router.get("/{document_id}")
+    # 2. Check whether the document exists.
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    # 3. Only failed documents can be reprocessed.
+    if document.status != DocumentStatus.FAILED:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Only failed documents can be reprocessed. "
+                f"Current status: {document.status}"
+            )
+        )
+
+    # 4. Move the document back to the queue.
+    document.status = DocumentStatus.QUEUED
+    document.error_message = None
+    document.processing_progress = 0
+    document.processing_step = "Queued for processing"
+
+    db.commit()
+    db.refresh(document)
+
+    # 5. Submit the background job.
+    try:
+        document_queue.enqueue(
+            process_document,
+            document.id
+        )
+
+    except Exception as exc:
+        # Queue submission failed. Restore FAILED status.
+        db.rollback()
+
+        failed_document = (
+            db.query(Document)
+            .filter(Document.id == document_id)
+            .first()
+        )
+
+        if failed_document:
+            failed_document.status = DocumentStatus.FAILED
+            failed_document.error_message = (
+                f"Failed to enqueue retry: {str(exc)}"
+            )
+            failed_document.processing_step = "Retry queue submission failed"
+            db.commit()
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to submit document for reprocessing."
+        )
+
+    return {
+        "success": True,
+        "document_id": document.id,
+        "filename": document.original_filename,
+        "status": document.status,
+        "message": "Document successfully queued for reprocessing."
+    }
+
+
+@router.get(
+    "/{document_id}/history",
+    response_model=list[ProcessingAttemptResponse],
+)
+def get_processing_history(
+    document_id: str,
+    db: Session = Depends(get_db),
+):
+    document = (
+        db.query(Document)
+        .filter(Document.id == document_id)
+        .first()
+    )
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found",
+        )
+
+    return (
+        db.query(ProcessingAttempt)
+        .filter(ProcessingAttempt.document_id == document_id)
+        .order_by(ProcessingAttempt.attempt_number.desc())
+        .all()
+    )
+
+
+
+@router.get("/{document_id}", response_model=DocumentResponse)
 def get_document(
     document_id: str,
     db: Session = Depends(get_db)

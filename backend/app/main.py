@@ -8,11 +8,12 @@ from app.core.config import settings
 from app.database.session import Base, engine
 
 # Import models before create_all
-from app.models import Document
+from app.models import Document, DocumentChunk
 
 from app.api.routes.documents import router as document_router
 from app.api.routes.extraction import router as extraction_router
 from app.api.routes.invoices import router as invoice_router
+from app.api.routes.search import router as search_router
 
 
 @asynccontextmanager
@@ -46,6 +47,7 @@ app.add_middleware(
 app.include_router(document_router)
 app.include_router(extraction_router)
 app.include_router(invoice_router)
+app.include_router(search_router)
 
 
 @app.get("/")

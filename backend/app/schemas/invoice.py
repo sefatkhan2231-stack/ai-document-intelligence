@@ -49,3 +49,22 @@ class InvoiceExtraction(BaseModel):
     review_reasons: list[str] = Field(
         default_factory=list
     )
+
+
+class InvoiceCorrection(BaseModel):
+    """Fields that a user is allowed to correct manually."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    invoice_number: Optional[str] = None
+    invoice_date: Optional[str] = None
+    supplier_name: Optional[str] = None
+    customer_name: Optional[str] = None
+
+    subtotal: Optional[Decimal] = None
+    tax: Optional[Decimal] = None
+    total: Optional[Decimal] = None
+
+    currency: Optional[str] = None
+
+    line_items: Optional[list[LineItem]] = None

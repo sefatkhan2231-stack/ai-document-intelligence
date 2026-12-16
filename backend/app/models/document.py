@@ -89,6 +89,17 @@ class Document(Base):
         nullable=True
     )
 
+    processing_progress: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False
+    )
+
+    processing_step: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now()

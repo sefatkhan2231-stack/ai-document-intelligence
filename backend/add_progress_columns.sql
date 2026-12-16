@@ -1,0 +1,4 @@
+﻿ALTER TABLE documents
+ADD COLUMN IF NOT EXISTS processing_progress INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE documents
+ADD COLUMN IF NOT EXISTS processing_step VARCHAR(100);
