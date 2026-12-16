@@ -1,30 +1,26 @@
-# AI-Powered Document Intelligence System
+# DocuMind — AI-Powered Document Intelligence System
 
-An AI-powered document processing platform built with **FastAPI, PostgreSQL, pgvector, Redis, RQ, and React**. It extracts information from business documents, identifies invoice data, validates financial values, detects duplicate invoices, compares information across documents, and supports keyword and semantic search.
+**DocuMind** is a full-stack document intelligence platform that automates document processing, invoice information extraction, financial validation, duplicate detection, cross-document comparison, and semantic search.
 
-## 1. Project Overview
+Built with **FastAPI, React, PostgreSQL, pgvector, Redis, and AI-assisted extraction**, it combines OCR, background processing, structured data extraction, and vector search in one application.
 
-The system helps organizations process invoices and other business documents through an automated pipeline.
+## Key Features
 
-Users can upload documents, extract text using digital PDF extraction or OCR, identify invoice information, review validation results, correct extracted data, and search across processed documents.
-
-### Key Features
-
-- **Multi-format document ingestion:** PDF, JPG, JPEG, PNG, TIFF, XLSX, XLS, and CSV.
+- **Multi-format ingestion:** PDF, JPG, JPEG, PNG, TIFF, XLSX, XLS, and CSV.
 - **Text extraction:** PyMuPDF for digital PDFs and Tesseract OCR for scanned documents and images.
-- **Invoice information extraction:** Supplier, customer, invoice number, date, currency, subtotal, tax, total, and line items.
+- **Invoice extraction:** Supplier, customer, invoice number, date, currency, subtotal, tax, total, and line items.
 - **AI-assisted extraction:** Rule-based extraction with optional Ollama integration.
-- **Financial validation:** Checks invoice calculations and identifies inconsistencies.
-- **Duplicate detection:** Identifies potentially duplicated invoices.
-- **Manual review and correction:** Allows users to review and correct extracted invoice information.
-- **Cross-document comparison:** Compares invoice information across PDF–PDF and PDF–Excel documents.
-- **Background processing:** Redis and RQ handle asynchronous document-processing jobs.
-- **Processing history:** Tracks processing attempts and supports retrying failed documents.
-- **Keyword search:** Searches document content and metadata.
-- **Semantic search:** Uses sentence-transformer embeddings and PostgreSQL pgvector.
-- **Web dashboard:** React interface for document uploads, review, search, and processing activity.
+- **Financial validation:** Identifies inconsistencies in invoice calculations.
+- **Duplicate detection:** Flags potentially duplicated invoices.
+- **Manual review:** Review and correct extracted invoice fields.
+- **Cross-document comparison:** Compare PDF–PDF and PDF–Excel documents.
+- **Background processing:** Redis and RQ for asynchronous document-processing jobs.
+- **Processing history:** Track processing attempts and retry failed documents.
+- **Keyword search:** Search document content and metadata.
+- **Semantic search:** Sentence Transformer embeddings with PostgreSQL pgvector.
+- **Visitor sessions:** Anonymous visitor authentication with JWT-based document ownership isolation.
 
-## 2. Technology Stack
+## Technology Stack
 
 | Layer                  | Technologies                  |
 | ---------------------- | ----------------------------- |
@@ -33,57 +29,228 @@ Users can upload documents, extract text using digital PDF extraction or OCR, id
 | Database               | PostgreSQL                    |
 | Vector Search          | pgvector                      |
 | Background Jobs        | Redis, RQ                     |
-| PDF Extraction         | PyMuPDF                       |
+| PDF Processing         | PyMuPDF                       |
 | OCR                    | Tesseract, Pytesseract        |
-| Image Processing       | Pillow                        |
 | Spreadsheet Processing | Pandas, OpenPyXL, xlrd        |
 | Invoice Extraction     | Python rules, optional Ollama |
 | Embeddings             | Sentence Transformers         |
 | Testing                | Pytest, pytest-asyncio        |
 | Containerization       | Docker Compose                |
 
-## 3. Architecture
+## Architecture
 
 ```mermaid
 flowchart TD
     A[React Frontend] --> B[FastAPI Backend]
-    B --> C[Document Upload and Validation]
+    B --> C[Upload and Validation]
     C --> D[Redis / RQ Queue]
-    D --> E[Background Document Worker]
-    E --> F[Text Extraction / OCR]
-    F --> G[Invoice Information Extraction]
+    D --> E[Background Worker]
+    E --> F[Text Extraction and OCR]
+    F --> G[Invoice Extraction]
     G --> H[Financial Validation]
     H --> I[Duplicate Detection]
-    I --> J[PostgreSQL Database]
+    I --> J[(PostgreSQL)]
     J --> K[pgvector Embeddings]
     B --> L[Keyword and Semantic Search]
     L --> J
-    B --> M[Cross-Document Comparison]
+    B --> M[Document Comparison]
     M --> J
 ```
 
-### Processing Workflow
+## Application Screenshots
 
-1. A user uploads one or more documents.
-2. The backend validates the uploaded files.
-3. Processing jobs are added to the Redis/RQ queue.
-4. A background worker extracts document text.
-5. Invoice fields and line items are extracted.
-6. Financial validation and duplicate checks are performed.
-7. Extracted information and processing history are stored in PostgreSQL.
-8. Document chunks and embeddings support semantic search.
-9. Users can review results, correct extracted fields, compare documents, and search their documents.
+### Dashboard
 
-## 4. Project Structure
+![DocuMind Dashboard](docs/screenshots/dashboard.png)
+
+### Document Processing
+
+![Document Processing](docs/screenshots/document-processing.png)
+
+### Invoice Extraction
+
+![Invoice Extraction](docs/screenshots/invoice-extraction.png)
+
+### Semantic Search
+
+![Semantic Search](docs/screenshots/semantic-search.png)
+
+### Document Comparison
+
+![Document Comparison](docs/screenshots/document-comparison.png)
+
+## Document Processing Workflow
+
+1. Upload documents through the React dashboard.
+2. Validate uploaded files.
+3. Submit processing jobs to Redis/RQ.
+4. Extract text using PDF extraction or OCR.
+5. Extract structured invoice information.
+6. Validate financial values and identify potential duplicates.
+7. Store extracted information and processing history in PostgreSQL.
+8. Generate embeddings for semantic search.
+9. Review, correct, compare, and search processed documents.
+
+## Project Structure
 
 ```text
 document-intelligence/
-│
 ├── backend/
 │   ├── app/
 │   │   ├── api/
-│   │
+│   │   ├── core/
+│   │   ├── database/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── services/
+│   │   └── workers/
+│   ├── tests/
+│   └── requirements.txt
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── services/
+│   │   └── ...
+│   └── package.json
+│
+├── docker-compose.yml
+└── README.md
+```
 
+_The directory tree is a simplified overview._
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js and npm
+- Docker Desktop
+- Git
+- Tesseract OCR installed and available in PATH
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/sefatkhan2231-stack/ai-document-intelligence.git
+cd ai-document-intelligence
+```
+
+### 2. Start PostgreSQL and Redis
+
+```bash
+docker compose up -d
+```
+
+### 3. Configure the backend
+
+```bash
 cd backend
+python -m venv venv
+```
+
+Activate the virtual environment:
+
+**Windows PowerShell**
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Create your local `.env` file using the required environment variables. Never commit secrets or production credentials.
+
+### 4. Start the FastAPI server
+
+```bash
+uvicorn app.main:app --reload
+```
+
+API documentation:
+
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+### 5. Start the background worker
+
+Open another terminal:
+
+```powershell
+cd backend
+.\venv\Scripts\Activate.ps1
 python -m app.workers.run_worker
 ```
+
+### 6. Start the frontend
+
+Open another terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Frontend: http://localhost:5173
+
+## Testing
+
+Run the backend test suite:
+
+```bash
+cd backend
+pytest tests -q
+```
+
+**Latest verified result:** 130 backend tests passed.
+
+Build the frontend:
+
+```bash
+cd frontend
+npm run build
+```
+
+**Latest verified result:** Production build successful.
+
+## Security
+
+- Anonymous visitor sessions use JWT authentication.
+- Documents are associated with their visitor owner.
+- Document access is scoped to the authenticated visitor.
+- Sensitive environment variables must remain outside version control.
+
+## Screenshots
+
+Screenshots of the dashboard, document processing, invoice extraction, semantic search, and document comparison will be added here.
+
+## Current Status
+
+The core document-processing workflow, visitor authentication, document ownership isolation, and frontend production build have been implemented and tested.
+
+This project is currently presented as a portfolio demonstration.
+
+## Future Improvements
+
+- Production deployment and monitoring.
+- More robust extraction for complex invoice layouts.
+- Improved OCR accuracy and multilingual document support.
+- Advanced document analytics and reporting.
+- Performance optimization for large document collections.
+
+## Author
+
+**Sefat Khan**
+
+- GitHub: [sefatkhan2231-stack](https://github.com/sefatkhan2231-stack)
+- Project: [AI Document Intelligence](https://github.com/sefatkhan2231-stack/ai-document-intelligence)
+
+---
+
+_Built to explore practical applications of AI, document processing, information extraction, and semantic search._
