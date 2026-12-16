@@ -5,12 +5,15 @@ import {
   Clock3,
   FileText,
   Files,
+  GitCompareArrows,
   LayoutDashboard,
+  Menu,
   RefreshCw,
   Search,
   Settings,
   ShieldCheck,
   UploadCloud,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -18,6 +21,7 @@ import "./App.css";
 import { getDocuments } from "./services/api";
 
 import ActivityPanel from "./components/ActivityPanel";
+import ComparePanel from "./components/ComparePanel";
 import DocumentDetails from "./components/DocumentDetails";
 import DocumentsPanel from "./components/DocumentsPanel";
 import SearchPanel from "./components/SearchPanel";
@@ -76,6 +80,7 @@ function App() {
   const [error, setError] = useState("");
   const [activeView, setActiveView] = useState("overview");
   const [selectedDocument, setSelectedDocument] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const fetchDocuments = useCallback(
     async ({ silent = false, initial = false } = {}) => {
@@ -146,8 +151,8 @@ function App() {
   };
 
   const handleNavigation = (view) => {
-    // Leave the document-details page if it is open, and refresh the list
-    // because the document may have been corrected.
+    setSidebarOpen(false);
+
     if (selectedDocument) {
       setSelectedDocument(null);
       fetchDocuments({ silent: true });
@@ -155,7 +160,6 @@ function App() {
 
     setActiveView(view);
 
-    // Wait for the new view to render before scrolling to a section in it.
     requestAnimationFrame(() => {
       if (view === "overview") {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -171,7 +175,15 @@ function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+        <button
+          type="button"
+          className="sidebar-close"
+          onClick={() => setSidebarOpen(false)}
+          aria-label="Close navigation menu"
+        >
+          <X size={21} />
+        </button>
         <div className="brand">
           <div className="brand-icon">
             <Files size={23} />
@@ -202,6 +214,15 @@ function App() {
           >
             <FileText size={18} />
             <span>Documents</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-item ${activeView === "compare" ? "active" : ""}`}
+            onClick={() => handleNavigation("compare")}
+          >
+            <GitCompareArrows size={18} />
+            <span>Invoice Comparison</span>
           </button>
 
           <button
@@ -244,14 +265,35 @@ function App() {
           </div>
         </div>
       </aside>
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="sidebar-overlay"
+          onClick={() => setSidebarOpen(false)}
+          aria-label="Close navigation menu"
+        />
+      )}
 
       <main className="main-content">
         {selectedDocument ? (
           <>
             <header className="topbar">
+              <button
+                type="button"
+                className="menu-toggle"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open navigation menu"
+                aria-expanded={sidebarOpen}
+              >
+                <Menu size={22} />
+              </button>
+
               <div>
                 <p className="breadcrumb">Workspace / Documents / Review</p>
                 <h1>Document details</h1>
+              </div>
+              <div className="topbar-actions">
+                <div className="user-avatar">AI</div>
               </div>
             </header>
 
@@ -266,6 +308,15 @@ function App() {
         ) : (
           <>
             <header className="topbar">
+              <button
+                type="button"
+                className="menu-toggle"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open navigation menu"
+                aria-expanded={sidebarOpen}
+              >
+                <Menu size={22} />
+              </button>
               <div>
                 <p className="breadcrumb">
                   Workspace /{" "}
@@ -275,7 +326,11 @@ function App() {
                       ? "Processing activity"
                       : activeView === "documents"
                         ? "Documents"
-                        : "Overview"}
+                        : activeView === "compare"
+                          ? "Invoice Comparison"
+                          : activeView === "settings"
+                            ? "Settings"
+                            : "Overview"}
                 </p>
 
                 <h1>
@@ -285,7 +340,11 @@ function App() {
                       ? "Processing Activity"
                       : activeView === "documents"
                         ? "Documents"
-                        : "Dashboard"}
+                        : activeView === "compare"
+                          ? "Invoice Comparison"
+                          : activeView === "settings"
+                            ? "Settings"
+                            : "Dashboard"}
                 </h1>
               </div>
 
@@ -294,7 +353,9 @@ function App() {
               </div>
             </header>
 
-            {activeView === "search" ? (
+            {activeView === "compare" ? (
+              <ComparePanel documents={documents} loading={loading} />
+            ) : activeView === "search" ? (
               <SearchPanel />
             ) : activeView === "activity" ? (
               <ActivityPanel

@@ -8,7 +8,7 @@ import {
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import { getProcessingHistory, reprocessDocument } from "../services/api";
 import { getErrorMessage } from "../utils/errors";
@@ -269,8 +269,8 @@ function ActivityPanel({ documents, loading, onRefresh }) {
                 const isExpanded = expandedId === doc.id;
 
                 return (
-                  <>
-                    <tr key={doc.id}>
+                  <Fragment key={doc.id}>
+                    <tr>
                       <td>
                         <div className="document-name">
                           <strong>{doc.original_filename}</strong>
@@ -372,7 +372,7 @@ function ActivityPanel({ documents, loading, onRefresh }) {
                     </tr>
 
                     {isExpanded && (
-                      <tr key={`${doc.id}-history`} className="history-row">
+                      <tr className="history-row">
                         <td colSpan="6">
                           <div className="history-content">
                             <h3>
@@ -439,7 +439,7 @@ function ActivityPanel({ documents, loading, onRefresh }) {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 );
               })
             )}

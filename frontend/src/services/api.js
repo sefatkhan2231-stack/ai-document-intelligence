@@ -77,4 +77,13 @@ export const getProcessingHistory = async (documentId) => {
   return response.data;
 };
 
+export const compareInvoices = async (documentIdA, documentIdB) => {
+  const response = await api.post("/api/v1/invoices/compare", {
+    document_id_a: documentIdA,
+    document_id_b: documentIdB,
+  });
+
+  return response.data;
+};
+
 export default api;
